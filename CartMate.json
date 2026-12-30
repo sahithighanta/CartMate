@@ -1,0 +1,214 @@
+{
+  "name": "My workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Price Comparison Agent",
+        "formDescription": "Paste a product link to compare prices across various online platforms",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Product URL",
+              "requiredField": true
+            }
+          ]
+        },
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "ca7d2ad7-2b1c-4cce-afc5-3d2c60994a0a",
+      "name": "On form submission",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        -416,
+        -96
+      ],
+      "webhookId": "307b222b-454f-4756-aa17-f1fec4605c46"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Extract the exact brand, product name, size/weight/ml/grams, pack count, and variant from this text/URL: {{ $json['Product URL'] }}\n\nReturn ONLY the clean search query string (e.g., 'The Derma Co 1% Hyaluronic Sunscreen Aqua Gel 50g'). If no size is mentioned in the text, return just the exact product name with no extra words or punctuation."
+      },
+      "id": "64e2dabe-6faa-485c-b554-d596a76e4d7f",
+      "name": "Extract Product Name",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.5,
+      "position": [
+        -176,
+        -96
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "url": "https://serpapi.com/search.json",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "engine",
+              "value": "google_shopping"
+            },
+            {
+              "name": "q",
+              "value": "={{ $json.text }}"
+            },
+            {
+              "name": "gl",
+              "value": "in"
+            },
+            {
+              "name": "hl",
+              "value": "en"
+            },
+            {
+              "name": "api_key",
+              "value": "YOUR_SERPAPI_KEY"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "89373dd9-83c2-491f-aa05-623c7da34a42",
+      "name": "Search Prices (SerpApi)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        128,
+        -96
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a strict price comparison assistant.\n\nTarget Product: {{ $('Extract Product Name').item.json.text }}\n\nShopping Results JSON:\n{{ JSON.stringify($json.shopping_results ? $json.shopping_results.slice(0, 20) : []) }}\n\nFollow these rules strictly:\n1. Extract the exact size, weight, volume (ml/g/kg), pack count, and variant from the Target Product.\n2. Compare ONLY listings whose title matches the EXACT same product, size/weight, and pack count. Ignore Pack of 2, combos, refills, or different sizes.\n3. Prioritize major Indian stores (Amazon, Flipkart, Nykaa, Ajio, Blinkit, Myntra, Tira, official brand store), plus any other valid match if cheaper.\n4. Pick the LOWEST price ONLY among verified exact matches.\n5. Output ONLY valid, clean HTML (NO Markdown, NO ** asterisks, NO [text](url) syntax, NO code fences). Use this exact template:\n\n<div style=\"text-align:left; font-family: sans-serif; line-height: 1.6; font-size: 14px;\">\n  <h3 style=\"margin: 0 0 8px 0;\">🏆 Lowest Exact Match</h3>\n  <ul style=\"margin: 0 0 16px 0; padding-left: 18px;\">\n    <li><b>Store:</b> [Store Name]</li>\n    <li><b>Price:</b> ₹[Price]</li>\n    <li><b>Listing:</b> [Exact Title from JSON]</li>\n    <li><b>Link:</b> <a href=\"[URL]\" target=\"_blank\" rel=\"noopener\">Open on [Store Name]</a></li>\n  </ul>\n\n  <h3 style=\"margin: 0 0 8px 0;\">📊 Other Matching Stores</h3>\n  <ul style=\"margin: 0 0 16px 0; padding-left: 18px;\">\n    <li>\n      <b>[Store Name]</b> — ₹[Price]<br>\n      <span style=\"color: #666;\">[Exact Title from JSON]</span><br>\n      <a href=\"[URL]\" target=\"_blank\" rel=\"noopener\">Open on [Store Name]</a>\n    </li>\n  </ul>\n\n  <h3 style=\"margin: 0 0 8px 0;\">⚠️ Skipped (Different Size / Variant)</h3>\n  <p style=\"margin: 0; color: #666;\">[1 short sentence listing skipped items and why]</p>\n</div>"
+      },
+      "id": "0bdfe58a-ff4d-48bd-b422-d3cf992cf2db",
+      "name": "Find Lowest Price",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.5,
+      "position": [
+        304,
+        -96
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "Lowest Price Result",
+        "completionMessage": "={{ $json.text }}",
+        "options": {}
+      },
+      "id": "c3312fac-b1d6-4331-82a3-cc4e8f51341e",
+      "name": "Display on Web",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 1,
+      "position": [
+        608,
+        -96
+      ],
+      "webhookId": "eaff531a-0e62-4e25-808b-503898477760"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.1-flash-lite",
+        "options": {}
+      },
+      "id": "ba1ff37b-44ff-4824-a121-2c975fa1b193",
+      "name": "Google Gemini Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        32,
+        144
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "sqVtTINchD6HZDbZ",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "Extract Product Name",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Product Name": {
+      "main": [
+        [
+          {
+            "node": "Search Prices (SerpApi)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search Prices (SerpApi)": {
+      "main": [
+        [
+          {
+            "node": "Find Lowest Price",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Lowest Price": {
+      "main": [
+        [
+          {
+            "node": "Display on Web",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Extract Product Name",
+            "type": "ai_languageModel",
+            "index": 0
+          },
+          {
+            "node": "Find Lowest Price",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "933a552f-8cf0-4546-b178-04591ed7a1ee",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "b75fe99b4922ff8f9a7b6be1b09580a7dc22b5d6f80211944a010cc906658d00"
+  },
+  "nodeGroups": [],
+  "id": "K08UnSw0tQH0ZNDs",
+  "tags": []
+}
